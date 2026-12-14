@@ -168,6 +168,6 @@ def evaluate(ws: Path, bench: Bench, *, split: str, model: str, parallel: int,
     tasks = read_split(ws / f"dataset/{split}.jsonl")
     source = skills_dir.parent.name if skills_dir else "self"
     skills = skills_dir_section(skills_dir) if skills_dir else skill_section(ws)
-    key = hashlib.sha1(skills.encode()).hexdigest()[:10] if skills else "noskill"
+    key = hashlib.sha256(skills.encode()).hexdigest()[:10] if skills else "noskill"
     return mean_score(rollout(bench, ws, tasks, skills_text=skills, model=model, parallel=parallel,
                               out_dir=ws / f"raw/eval-{split}-{source}-{key}"))

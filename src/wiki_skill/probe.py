@@ -104,7 +104,7 @@ def _host_network() -> bool:
     """Harness-side control: can the host reach PROBE_URL at all? If not, a failing curl inside the
     sandbox proves nothing about the sandbox."""
     try:
-        with urllib.request.urlopen(PROBE_URL, timeout=5):
+        with urllib.request.urlopen(PROBE_URL, timeout=5):  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- PROBE_URL is a module constant (https), not user input
             return True
     except Exception:  # noqa: BLE001 — any failure means "unreachable", the probe reports INCONCLUSIVE
         return False

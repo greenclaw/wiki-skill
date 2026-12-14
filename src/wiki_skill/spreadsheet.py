@@ -151,7 +151,7 @@ class SpreadsheetBench:
         from huggingface_hub import hf_hub_download
 
         tar = hf_hub_download(HF_REPO, TARBALL, repo_type="dataset", cache_dir=ws / ".hf-cache")
-        with tarfile.open(tar) as t:
+        with tarfile.open(tar) as t:  # nosemgrep: trailofbits.python.tarfile-extractall-traversal.tarfile-extractall-traversal -- extractall uses filter="data", which rejects traversal/links/devices
             t.extractall(ws / ".data", filter="data")
         return self.data_dir(ws)
 
