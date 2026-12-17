@@ -1,25 +1,23 @@
 import argparse
 import json
 
-from engram import cli
-from engram.wikiskill import bench as bench_mod
-from engram.wikiskill import cli as wcli
-from engram.wikiskill import workspace as w
+from wiki_skill import bench as bench_mod
+from wiki_skill import cli as wcli
+from wiki_skill import workspace as w
 
 
 def test_parser_wired():
-    p = argparse.ArgumentParser()
-    wcli.add_evolve_parser(p.add_subparsers(dest="cmd"))
-    a = p.parse_args(["evolve", "run", "--ws", "x", "--iters", "3"])
-    assert a.evolve_cmd == "run" and a.iters == 3 and a.model == "haiku" and a.parallel == 8
-    a = p.parse_args(["evolve", "eval", "--ws", "x", "--skills", "y"])
+    p = wcli.build_parser()
+    a = p.parse_args(["run", "--ws", "x", "--iters", "3"])
+    assert a.cmd == "run" and a.iters == 3 and a.model == "haiku" and a.parallel == 8
+    a = p.parse_args(["eval", "--ws", "x", "--skills", "y"])
     assert a.split == "test" and a.skills == "y"
 
 
-def test_engram_main_dispatches(monkeypatch):
+def test_main_dispatches(monkeypatch):
     called = {}
-    monkeypatch.setattr(wcli, "run_evolve", lambda args: called.update(cmd=args.evolve_cmd) or 0)
-    assert cli.main(["evolve", "status", "--ws", "x"]) == 0  # no --dir, no memory store needed
+    monkeypatch.setattr(wcli, "run", lambda args: called.update(cmd=args.cmd) or 0)
+    assert wcli.main(["status", "--ws", "x"]) == 0
     assert called["cmd"] == "status"
 
 
@@ -28,7 +26,7 @@ def test_init_writes_splits(monkeypatch, tmp_path):
              "choices": [{"label": lab, "text": "d"} for lab in "BCDE"]}} for i in range(200)]
     monkeypatch.setattr(bench_mod.LiveMath, "download_records", lambda self, cache_dir: recs)
     ws = tmp_path / "ws"
-    rc = wcli.run_evolve(argparse.Namespace(evolve_cmd="init", ws=str(ws), bench="livemath", seed=0))
+    rc = wcli.run(argparse.Namespace(cmd="init", ws=str(ws), bench="livemath", seed=0))
     assert rc == 0
     assert len((ws / "dataset/train.jsonl").read_text().splitlines()) == 35
     assert len((ws / "dataset/test.jsonl").read_text().splitlines()) == 124
@@ -43,9 +41,9 @@ def test_init_refuses_existing_workspace(monkeypatch, tmp_path, capsys):
              "choices": [{"label": lab, "text": "d"} for lab in "BCDE"]}} for i in range(200)]
     monkeypatch.setattr(bench_mod.LiveMath, "download_records", lambda self, cache_dir: recs)
     ws = tmp_path / "ws"
-    assert wcli.run_evolve(argparse.Namespace(evolve_cmd="init", ws=str(ws), bench="livemath", seed=0)) == 0
+    assert wcli.run(argparse.Namespace(cmd="init", ws=str(ws), bench="livemath", seed=0)) == 0
     before = (ws / "dataset/train.jsonl").read_text()
-    assert wcli.run_evolve(argparse.Namespace(evolve_cmd="init", ws=str(ws), bench="livemath", seed=1)) == 2
+    assert wcli.run(argparse.Namespace(cmd="init", ws=str(ws), bench="livemath", seed=1)) == 2
     assert (ws / "dataset/train.jsonl").read_text() == before
     assert "already initialized" in capsys.readouterr().err
 
@@ -56,7 +54,7 @@ def test_status_prints_history(tmp_path, capsys):
     (ws / "dataset/meta.json").write_text(json.dumps({"bench": "livemath", "seed": 0}))
     (ws / "state.json").write_text(json.dumps({"iteration": 1, "r_best": 0.5, "stopped": False,
         "history": [{"k": 1, "action": "create", "name": "s", "r_val": 0.5, "r_best": 0.5, "outcome": "Accepted"}]}))
-    assert wcli.run_evolve(argparse.Namespace(evolve_cmd="status", ws=str(ws))) == 0
+    assert wcli.run(argparse.Namespace(cmd="status", ws=str(ws))) == 0
     out = capsys.readouterr().out
     assert "Accepted" in out and "0.500" in out
 
@@ -71,7 +69,7 @@ def test_status_reports_tokens_not_usd(tmp_path, capsys):
     (ws / "state.json").write_text(json.dumps({"iteration": 1, "r_best": 0.5, "stopped": False, "history": [
         {"k": 1, "action": "create", "name": "s", "r_val": 0.5, "r_best": 0.5, "outcome": "Accepted",
          "cost_usd": 3.24}]}))  # a history written by the old code must still render
-    assert wcli.run_evolve(argparse.Namespace(evolve_cmd="status", ws=str(ws))) == 0
+    assert wcli.run(argparse.Namespace(cmd="status", ws=str(ws))) == 0
     out = capsys.readouterr().out
     assert "calls" in out and "out_tok" in out and "8000" in out and "1.0" in out  # 1 call, 8000 out, 1.0 api min
     assert "usd" not in out.lower() and "3.24" not in out and "0.04" not in out
@@ -91,7 +89,7 @@ def test_eval_resolves_skills_dir(monkeypatch, tmp_path, capsys):
         return 0.25
 
     monkeypatch.setattr(wcli, "evaluate", fake_eval)
-    rc = wcli.run_evolve(argparse.Namespace(evolve_cmd="eval", ws=str(ws), split="test", model="haiku",
+    rc = wcli.run(argparse.Namespace(cmd="eval", ws=str(ws), split="test", model="haiku",
                                             parallel=2, skills=str(other)))
     assert rc == 0 and seen["skills_dir"] == other / "skills"
     assert "R(test) = 0.250 (skills: other)" in capsys.readouterr().out

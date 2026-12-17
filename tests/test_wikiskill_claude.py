@@ -1,6 +1,6 @@
 import json
 
-from engram.wikiskill import claude as c
+from wiki_skill import claude as c
 
 
 def test_argv_no_tools_no_schema(monkeypatch, tmp_path):

@@ -1,6 +1,6 @@
 import pytest
 
-from engram.wikiskill import workspace as w
+from wiki_skill import workspace as w
 
 
 def test_init_layout(tmp_path):

@@ -172,7 +172,7 @@ def git(ws: Path, *args: str) -> str:
 def commit_all(ws: Path, msg: str) -> None:
     git(ws, "add", "-A")
     if git(ws, "status", "--porcelain").strip():
-        git(ws, "-c", "user.name=wikiskill", "-c", "user.email=wikiskill@engram", "commit", "-q", "-m", msg)
+        git(ws, "-c", "user.name=wiki-skill", "-c", "user.email=wiki-skill@local", "commit", "-q", "-m", msg)
 
 
 def tag(ws: Path, name: str) -> None:

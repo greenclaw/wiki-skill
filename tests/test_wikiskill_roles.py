@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from engram.wikiskill import roles as r
-from engram.wikiskill import workspace as w
-from engram.wikiskill.bench import LiveMath
-from engram.wikiskill.claude import ClaudeResult
+from wiki_skill import roles as r
+from wiki_skill import workspace as w
+from wiki_skill.bench import LiveMath
+from wiki_skill.claude import ClaudeResult
 
 
 def _task(i, ans="B"):

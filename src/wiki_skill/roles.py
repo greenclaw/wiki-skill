@@ -8,9 +8,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TypedDict
 
-from engram.wikiskill.bench import Bench, Task
-from engram.wikiskill.claude import ClaudeResult, run_claude
-from engram.wikiskill.workspace import read_wiki, skill_section
+from wiki_skill.bench import Bench, Task
+from wiki_skill.claude import ClaudeResult, run_claude
+from wiki_skill.workspace import read_wiki, skill_section
 
 PROMPTS = Path(__file__).parent / "prompts"
 _EDIT = {"type": "object", "properties": {"op": {"type": "string", "enum": ["append", "replace", "insert_after"]},

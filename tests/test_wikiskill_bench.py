@@ -1,6 +1,6 @@
 import pytest
 
-from engram.wikiskill import bench as b
+from wiki_skill import bench as b
 
 
 def rec(no, month="202606", correct="right", distractors=("d1", "d2", "d3", "d4")):

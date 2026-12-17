@@ -1,4 +1,4 @@
-"""`engram evolve probe` — verify a bench's agent sandbox through the exact rollout options
+"""`wiki-skill probe` — verify a bench's agent sandbox through the exact rollout options
 (`bench.claude_opts` + `run_claude`) before a costly run. The agent only executes a harness-written
 script; verdicts come from the results file it writes and from the filesystem, never from the model's
 own report. Checks: the bench's must-succeed commands (e.g. the venv's python3 imports openpyxl), a
@@ -17,7 +17,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from engram.wikiskill.claude import run_claude
+from wiki_skill.claude import run_claude
 
 PROBE_DIR = "work/.probe"  # dot-prefixed: can never collide with a rollout dir under work/
 RESULTS = "probe-results.txt"

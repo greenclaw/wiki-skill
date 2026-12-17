@@ -24,7 +24,7 @@ class Bench(Protocol):
     name: str
     task_desc: str  # {task_desc} in the E.3 Proposer prompt
 
-    def init(self, ws: Path, seed: int) -> dict[str, list[dict]]: ...  # download + split (engram evolve init)
+    def init(self, ws: Path, seed: int) -> dict[str, list[dict]]: ...  # download + split (wiki-skill init)
     def system_prompt(self, skill_section: str) -> str: ...
     def prepare(self, ws: Path, task: dict, workdir: Path) -> None: ...
     def user_prompt(self, task: dict, workdir: Path | None) -> str: ...
@@ -120,7 +120,7 @@ def get_bench(name: str) -> Bench:
     if name == "livemath":
         return LiveMath()
     if name == "spreadsheetbench":
-        from engram.wikiskill.spreadsheet import (
+        from wiki_skill.spreadsheet import (
             SpreadsheetBench,  # openpyxl only when needed
         )
         return SpreadsheetBench()

@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from engram.wikiskill import loop as L
-from engram.wikiskill import roles as r
-from engram.wikiskill import workspace as w
-from engram.wikiskill.bench import write_split
+from wiki_skill import loop as L
+from wiki_skill import roles as r
+from wiki_skill import workspace as w
+from wiki_skill.bench import write_split
 
 
 class FakeBench:

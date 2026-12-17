@@ -5,7 +5,7 @@ from pathlib import Path
 import openpyxl
 import pytest
 
-from engram.wikiskill import spreadsheet as s
+from wiki_skill import spreadsheet as s
 
 
 def _wb(path: Path, sheets: dict[str, dict[str, object]]) -> Path:

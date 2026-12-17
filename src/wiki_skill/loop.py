@@ -6,8 +6,8 @@ import hashlib
 import json
 from pathlib import Path
 
-from engram.wikiskill.bench import Bench, read_split
-from engram.wikiskill.roles import (
+from wiki_skill.bench import Bench, read_split
+from wiki_skill.roles import (
     RoleError,
     maintain,
     mean_score,
@@ -15,7 +15,7 @@ from engram.wikiskill.roles import (
     rollout,
     sample_traces,
 )
-from engram.wikiskill.workspace import (
+from wiki_skill.workspace import (
     ProposalError,
     append_impact,
     apply_maintainer,

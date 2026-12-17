@@ -1,12 +1,13 @@
-"""`engram evolve init|run|eval|probe|status` — the WikiSkill harness entrypoints."""
+"""`wiki-skill init|run|eval|probe|status` — the WikiSkill harness entrypoints."""
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
 
-from engram.wikiskill.bench import BENCH_NAMES, get_bench, write_split
-from engram.wikiskill.loop import (
+from wiki_skill.bench import BENCH_NAMES, get_bench, write_split
+from wiki_skill.loop import (
     EvolveError,
     evaluate,
     evolve,
@@ -14,13 +15,14 @@ from engram.wikiskill.loop import (
     load_state,
     usage_of,
 )
-from engram.wikiskill.probe import run_probe
-from engram.wikiskill.workspace import commit_all, init_workspace
+from wiki_skill.probe import run_probe
+from wiki_skill.workspace import commit_all, init_workspace
 
 
-def add_evolve_parser(sub) -> None:
-    pe = sub.add_parser("evolve", help="WikiSkill: co-evolve skills with a persistent wiki (arXiv:2608.27454)")
-    es = pe.add_subparsers(dest="evolve_cmd", required=True)
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="wiki-skill",
+                                description="WikiSkill: co-evolve skills with a persistent wiki (arXiv:2608.27454)")
+    es = p.add_subparsers(dest="cmd", required=True)
     pi = es.add_parser("init", help="create a workspace and a frozen train/val/test split")
     pi.add_argument("--ws", required=True)
     pi.add_argument("--bench", default="livemath", choices=BENCH_NAMES)
@@ -41,17 +43,18 @@ def add_evolve_parser(sub) -> None:
     pp.add_argument("--model", default="haiku")
     ps = es.add_parser("status", help="print the iteration history")
     ps.add_argument("--ws", required=True)
+    return p
 
 
 def _meta(ws: Path) -> dict:
     return json.loads((ws / "dataset/meta.json").read_text())
 
 
-def run_evolve(args) -> int:
+def run(args) -> int:
     ws = Path(args.ws)
-    if args.evolve_cmd == "init":
+    if args.cmd == "init":
         if (ws / "dataset/meta.json").exists():  # a new split under an existing state.json would silently mix runs
-            print(f"engram evolve: {ws} is already initialized; use a new --ws for a new split", file=sys.stderr)
+            print(f"wiki-skill: {ws} is already initialized; use a new --ws for a new split", file=sys.stderr)
             return 2
         init_workspace(ws)
         bench = get_bench(args.bench)
@@ -61,26 +64,26 @@ def run_evolve(args) -> int:
             write_split(ws / f"dataset/{name}.jsonl", ts)
         (ws / "dataset/meta.json").write_text(json.dumps({"bench": bench.name, "seed": args.seed,
                                                          "sizes": {k: len(v) for k, v in splits.items()}}, indent=1))
-        commit_all(ws, "wikiskill: dataset split")
+        commit_all(ws, "wiki-skill: dataset split")
         print(f"initialized {ws}: " + ", ".join(f"{k}={len(v)}" for k, v in splits.items()))
         return 0
     bench = get_bench(_meta(ws)["bench"])
-    if args.evolve_cmd == "run":
+    if args.cmd == "run":
         try:
             st = evolve(ws, bench, model=args.model, iters=args.iters, parallel=args.parallel)
         except EvolveError as e:
-            print(f"engram evolve: {e}", file=sys.stderr)
+            print(f"wiki-skill: {e}", file=sys.stderr)
             return 2
         print(f"done: iteration={st['iteration']} R_best={st['r_best']:.3f} stopped={st['stopped']}")
         return 0
-    if args.evolve_cmd == "eval":
+    if args.cmd == "eval":
         sk = Path(args.skills) if args.skills else None
         if sk and (sk / "skills").is_dir():
             sk = sk / "skills"
         r = evaluate(ws, bench, split=args.split, model=args.model, parallel=args.parallel, skills_dir=sk)
         print(f"R({args.split}) = {r:.3f} (skills: {sk.parent.name if sk else 'self'})")
         return 0
-    if args.evolve_cmd == "probe":
+    if args.cmd == "probe":
         checks = run_probe(ws, bench, model=args.model)
         if not checks:
             print(f"{bench.name}: the agent has no tools — nothing to probe")
@@ -102,3 +105,11 @@ def run_evolve(args) -> int:
 
 def _usage_cols(u: dict) -> str:
     return f"{u['calls']}\t{u['input_tokens']}\t{u['output_tokens']}\t{u['api_seconds'] / 60:.1f}"
+
+
+def main(argv=None) -> int:
+    return run(build_parser().parse_args(argv))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

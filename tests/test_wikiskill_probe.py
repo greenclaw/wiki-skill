@@ -2,11 +2,11 @@ import argparse
 import json
 from pathlib import Path
 
-from engram.wikiskill import cli as wcli
-from engram.wikiskill import probe as pr
-from engram.wikiskill import workspace as w
-from engram.wikiskill.bench import LiveMath
-from engram.wikiskill.claude import ClaudeResult
+from wiki_skill import cli as wcli
+from wiki_skill import probe as pr
+from wiki_skill import workspace as w
+from wiki_skill.bench import LiveMath
+from wiki_skill.claude import ClaudeResult
 
 
 class ToolBench:
@@ -97,18 +97,16 @@ def test_cli_probe_exit_code(monkeypatch, tmp_path, capsys):
     (ws / "dataset/meta.json").write_text(json.dumps({"bench": "livemath", "seed": 0}))
     ok = [pr.Check("deny_network", True, "rc=7")]
     monkeypatch.setattr(wcli, "run_probe", lambda ws_, bench, *, model: ok)
-    assert wcli.run_evolve(argparse.Namespace(evolve_cmd="probe", ws=str(ws), model="haiku")) == 0
+    assert wcli.run(argparse.Namespace(cmd="probe", ws=str(ws), model="haiku")) == 0
     assert "PASS" in capsys.readouterr().out
     monkeypatch.setattr(wcli, "run_probe", lambda ws_, bench, *, model: [pr.Check("deny_network", False, "rc=0")])
-    assert wcli.run_evolve(argparse.Namespace(evolve_cmd="probe", ws=str(ws), model="haiku")) == 1
-    p = argparse.ArgumentParser()
-    wcli.add_evolve_parser(p.add_subparsers(dest="cmd"))
-    a = p.parse_args(["evolve", "probe", "--ws", "x"])
-    assert a.evolve_cmd == "probe" and a.model == "haiku"
+    assert wcli.run(argparse.Namespace(cmd="probe", ws=str(ws), model="haiku")) == 1
+    a = wcli.build_parser().parse_args(["probe", "--ws", "x"])
+    assert a.cmd == "probe" and a.model == "haiku"
 
 
 def test_spreadsheet_bench_declares_its_probe_commands():
-    from engram.wikiskill.spreadsheet import SpreadsheetBench
+    from wiki_skill.spreadsheet import SpreadsheetBench
     assert any("openpyxl" in c for c in SpreadsheetBench.probe_commands)
 
 
@@ -149,7 +147,7 @@ def test_deny_applications_is_skipped_on_a_host_without_applications(tmp_path, m
     w.init_workspace(ws)
     (ws / "dataset/meta.json").write_text(json.dumps({"bench": "livemath", "seed": 0}))
     monkeypatch.setattr(wcli, "run_probe", lambda ws_, bench, *, model: [c["deny_applications"]])
-    assert wcli.run_evolve(argparse.Namespace(evolve_cmd="probe", ws=str(ws), model="haiku")) == 0
+    assert wcli.run(argparse.Namespace(cmd="probe", ws=str(ws), model="haiku")) == 0
     assert capsys.readouterr().out.startswith("SKIP\tdeny_applications")
 
 
