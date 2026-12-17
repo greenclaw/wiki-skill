@@ -1,5 +1,7 @@
 # WikiSkill — SpreadsheetBench (second bench)
 
+> Historical document: written when this harness lived in engram as `engram evolve` (`src/engram/wikiskill/`). Today it is the `wiki-skill` CLI and the `wiki_skill` package (`src/wiki_skill/`).
+
 Adds SpreadsheetBench to `engram evolve` as the paper's second setup (arXiv:2608.27454,
 Table 6: 80 / 40 / 280, bash tool, E.1 SpreadsheetBench prompt) and runs it on two models.
 The evolution loop (Algorithm 1) does not change; everything bench-specific sits behind

@@ -1,5 +1,7 @@
 # WikiSkill Implementation Plan
 
+> Historical document: written when this harness lived in engram as `engram evolve` (`src/engram/wikiskill/`). Today it is the `wiki-skill` CLI and the `wiki_skill` package (`src/wiki_skill/`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `engram evolve` runs the WikiSkill loop (Algorithm 1 of arXiv:2608.27454) on LiveMathematicianBench with headless `claude -p` as every LLM role, unattended, with a metric gate and a git audit trail.

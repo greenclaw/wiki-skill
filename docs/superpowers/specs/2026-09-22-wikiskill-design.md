@@ -1,5 +1,7 @@
 # WikiSkill in engram — design
 
+> Historical document: written when this harness lived in engram as `engram evolve` (`src/engram/wikiskill/`). Today it is the `wiki-skill` CLI and the `wiki_skill` package (`src/wiki_skill/`).
+
 Faithful implementation of *WikiSkill: Compiling Agent Experience into Persistent
 Knowledge for Skill Evolution* (Tang et al., Google Research, arXiv:2608.27454,
 Aug 2026) as an `engram` subpackage. "Faithful" means: Algorithm 1 line by line,

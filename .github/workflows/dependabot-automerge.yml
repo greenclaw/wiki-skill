@@ -1,0 +1,33 @@
+name: dependabot-automerge
+
+# Every Dependabot update (majors included) merges itself once the required checks pass:
+# CI (test) is the gate. `gh pr merge --auto` merges AT ONCE when
+# the PR is already mergeable (merge state CLEAN/HAS_HOOKS/UNSTABLE, e.g. no required checks and CI
+# still pending), so the first step refuses unless the base branch requires test.
+# Also needs the repo's allow_auto_merge setting.
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      BASE: ${{ github.event.pull_request.base.ref }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
+    steps:
+      - name: Refuse unless the base branch requires test
+        run: |
+          checks=$(gh api "repos/$REPO/branches/$BASE" --jq '.protection.required_status_checks.contexts // [] | join(" ")')
+          for c in test; do
+            case " $checks " in
+              *" $c "*) ;;
+              *) echo "::error::$BASE does not require check '$c'; gh would merge before CI finishes"; exit 1 ;;
+            esac
+          done
+      - run: gh pr merge --auto --squash "$PR_URL"
