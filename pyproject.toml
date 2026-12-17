@@ -2,7 +2,8 @@
 name = "wiki-skill"
 version = "0.1.0"
 description = "WikiSkill skill evolution (arXiv:2608.27454) as a deterministic harness over headless claude -p"
-license = "Apache-2.0"
+license = "Apache-2.0 AND CC-BY-SA-4.0 AND CC-BY-4.0"
+license-files = ["LICENSE", "NOTICE", "LICENSES/*"]
 requires-python = ">=3.11"
 dependencies = [
     "openpyxl>=3.1.5",

@@ -11,6 +11,8 @@ Licensed under the Apache License, Version 2.0 (LICENSE), except the third-party
 2. src/wiki_skill/prompts/*.md
    The prompts of Appendix E of Tang et al., "WikiSkill: Compiling Agent Experience into
    Persistent Knowledge for Skill Evolution", arXiv:2608.27454, https://arxiv.org/abs/2608.27454.
-   License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
-   Changes: the paper's path aliases are replaced by this harness's workspace paths; see
-   src/wiki_skill/prompts/README.md.
+   License: CC BY 4.0 (LICENSES/CC-BY-4.0.txt, https://creativecommons.org/licenses/by/4.0/).
+   Changes: path aliases replaced by this harness's workspace paths (E.2, E.3); in E.3 the
+   read_file tool replaced by Claude Code's Read tool, the finish() tool by a schema-validated final
+   JSON message, and {task_desc} / {iter} placeholders added; {skill_section} placeholders in E.1.
+   Full list: src/wiki_skill/prompts/README.md.

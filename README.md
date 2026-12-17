@@ -63,4 +63,4 @@ Design: [docs/superpowers/specs/2026-09-22-wikiskill-design.md](docs/superpowers
 Apache-2.0 ([LICENSE](LICENSE)), with two third-party parts ([NOTICE](NOTICE)):
 `src/wiki_skill/sb_grader.py` is adapted from [SpreadsheetBench](https://github.com/RUCKBReasoning/SpreadsheetBench)
 and stays under CC BY-SA 4.0 ([LICENSES/CC-BY-SA-4.0.txt](LICENSES/CC-BY-SA-4.0.txt)); the prompts in
-`src/wiki_skill/prompts/` are from the WikiSkill paper (CC BY 4.0, [details](src/wiki_skill/prompts/README.md)).
+`src/wiki_skill/prompts/` are from the WikiSkill paper (CC BY 4.0, [LICENSES/CC-BY-4.0.txt](LICENSES/CC-BY-4.0.txt), [what changed](src/wiki_skill/prompts/README.md)).
