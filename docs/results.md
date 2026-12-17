@@ -4,7 +4,7 @@ Measured runs of this harness (built inside engram as `engram evolve`; moved her
 
 ## first full run (2026-09-23)
 `wiki-skill` (then `engram evolve`; arXiv:2608.27454), LiveMathematicianBench, split 35/18/124 seed 0, Claude Haiku 4.5
-in all three roles, 8 iterations. Workspace: `~/projects/engram-runs/livemath-haiku-s0`.
+in all three roles, 8 iterations. Workspace: `livemath-haiku-s0`.
 
 | | test (124) | meta-gold items (57) | other items (67) |
 |---|---|---|---|
@@ -30,7 +30,7 @@ in all three roles, 8 iterations. Workspace: `~/projects/engram-runs/livemath-ha
 
 ## SpreadsheetBench, Haiku (2026-09-24)
 Verified 400, split 80/40/280 seed 0, Claude Haiku 4.5 in all roles, 8 iterations, sandboxed bash
-agent. Workspace: `~/projects/engram-runs/ssb-haiku-s0` (the Sonnet run will copy the same `ssb-s0`).
+agent. Workspace: `ssb-haiku-s0` (the Sonnet run will copy the same `ssb-s0`).
 
 | test (280) | accuracy | vs no skill (paired, bootstrap 95% CI) |
 |---|---|---|
@@ -54,7 +54,7 @@ agent. Workspace: `~/projects/engram-runs/ssb-haiku-s0` (the Sonnet run will cop
 
 ## SpreadsheetBench, Sonnet + cross-model transfer (2026-09-29)
 Same split as the Haiku run (copy of `ssb-s0`), `sonnet` = `claude-sonnet-5-5`, 8 iterations.
-Workspace: `~/projects/engram-runs/ssb-sonnet-s0`.
+Workspace: `ssb-sonnet-s0`.
 
 | test (280) | no skill | self-evolved skill | skill of the other model |
 |---|---|---|---|
