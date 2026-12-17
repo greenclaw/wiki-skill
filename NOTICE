@@ -1,0 +1,16 @@
+wiki-skill
+Copyright 2026 the wiki-skill authors
+
+Licensed under the Apache License, Version 2.0 (LICENSE), except the third-party parts below.
+
+1. src/wiki_skill/sb_grader.py
+   The SpreadsheetBench grader (compare_workbooks and its cell-range parsing), adapted from
+   SpreadsheetBench, https://github.com/RUCKBReasoning/SpreadsheetBench.
+   License: CC BY-SA 4.0 (LICENSES/CC-BY-SA-4.0.txt). This file stays under CC BY-SA 4.0.
+
+2. src/wiki_skill/prompts/*.md
+   The prompts of Appendix E of Tang et al., "WikiSkill: Compiling Agent Experience into
+   Persistent Knowledge for Skill Evolution", arXiv:2608.27454, https://arxiv.org/abs/2608.27454.
+   License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+   Changes: the paper's path aliases are replaced by this harness's workspace paths; see
+   src/wiki_skill/prompts/README.md.
