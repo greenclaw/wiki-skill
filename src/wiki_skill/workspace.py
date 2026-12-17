@@ -28,7 +28,7 @@ def init_workspace(ws: Path) -> None:
         (ws / rel / ".gitkeep").touch()
     if not (ws / ".git").exists():
         git(ws, "init", "-q")
-    commit_all(ws, "wikiskill: init workspace")
+    commit_all(ws, "wiki-skill: init workspace")
 
 
 def apply_edits(text: str, edits: list[dict]) -> tuple[str, list[str]]:
