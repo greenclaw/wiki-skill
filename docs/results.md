@@ -137,3 +137,84 @@ accepts per run. The three thresholds all use the screen that lets ties through.
     candidate.
   - The expected change in final accuracy is small, −0.4 to +1.3 points; what the rule buys is fewer
     harmful accepts.
+
+## SpreadsheetBench, Haiku, seeds 1 and 2 (2026-12-22)
+Does the Haiku gain of seed 0 repeat on other splits? Two more runs with split seeds 1 and 2: Claude Haiku
+4.5 (`claude-haiku-4-5-20251001`) in all roles, 8 iterations, `--parallel 8`, `--gate confirm`. Workspaces:
+`ssb-haiku-s1`, `ssb-haiku-s2`. The compared number is the gain over no skill inside each seed (the same
+280 test tasks, paired).
+
+| seed, skill | no skill | with skill | gain, pts (bootstrap 95% CI) | fixed / broken | empty-cell verdicts |
+|---|---|---|---|---|---|
+| 0, final skill (strict rule, as run) | 31.1% | 62.9% | +31.8 [+25.4, +38.2] | 99 / 10 | 174 → 65 |
+| 0, iteration-2 skill | 31.1% | 68.9% | +37.9 [+31.4, +44.3] | 114 / 8 | 174 → 55 |
+| 1, final skill (confirm) | 31.1% | 71.1% | +40.0 [+33.9, +46.1] | 118 / 6 | 174 → 46 |
+| 2, final skill (confirm) | 33.6% | 65.0% | +31.4 [+25.0, +37.9] | 102 / 14 | 167 → 51 |
+
+- **The gain holds on all three splits**: +31.4 to +40.0 points, mean +34.4.
+  Neither new seed is below 15.9 points (half of seed 0's gain) and no interval includes zero.
+- Second reading, with seed 0's iteration-2 skill (the confirm rule would have rejected iteration 4 and kept
+  it; what iterations 5–8 would then have done is unknown): +31.4 to +40.0, mean +36.4.
+- The three gains are not independent measurements, so there is no pooled interval: of 280 test tasks, seeds
+  0 and 1 share 198, seeds 0 and 2 share 189, seeds 1 and 2 share 196.
+- The intervals in this table come from one resampling (10,000 resamples over tasks), so seed 0's differ by
+  a few tenths from those in its own section.
+
+### What the acceptance rule did
+"incumbent val" is the validation score to beat; the four gain columns are the second measurement (see
+Acceptance rule), which runs only when a candidate is not below the incumbent. "strict rule" is the paper's
+`>` on the same candidate and incumbent.
+
+Seed 1:
+
+| k | proposal | val | incumbent val | gain val | gain train | mean gain | se | outcome | strict rule |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | create | 0.525 | 0.250 | +0.275 | +0.150 | +0.192 | 0.043 | Accepted | accept |
+| 2 | patch | 0.725 | 0.525 | +0.200 | +0.125 | +0.150 | 0.045 | Accepted | accept |
+| 3 | patch | 0.675 | 0.725 | — | — | — | — | Rejected | reject |
+| 4 | patch | 0.625 | 0.725 | — | — | — | — | Rejected | reject |
+| 5 | patch | 0.650 | 0.725 | — | — | — | — | Rejected | reject |
+| 6 | patch | 0.625 | 0.725 | — | — | — | — | Rejected | reject |
+| 7 | patch | 0.600 | 0.725 | — | — | — | — | Rejected | reject |
+| 8 | create | 0.650 | 0.725 | — | — | — | — | Rejected | reject |
+
+Seed 2:
+
+| k | proposal | val | incumbent val | gain val | gain train | mean gain | se | outcome | strict rule |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | create | 0.475 | 0.375 | +0.100 | +0.050 | +0.067 | 0.037 | Accepted | accept |
+| 2 | patch | 0.525 | 0.475 | +0.050 | +0.075 | +0.067 | 0.048 | Accepted | accept |
+| 3 | patch | 0.675 | 0.525 | +0.150 | +0.237 | +0.208 | 0.051 | Accepted | accept |
+| 4 | patch | 0.625 | 0.675 | — | — | — | — | Rejected | reject |
+| 5 | patch | — | 0.675 | — | — | — | — | Invalid | — |
+| 6 | patch | 0.600 | 0.675 | — | — | — | — | Rejected | reject |
+| 7 | create | 0.625 | 0.675 | — | — | — | — | Rejected | reject |
+| 8 | patch | 0.575 | 0.675 | — | — | — | — | Rejected | reject |
+
+- **The new rule was not tested against the paper's here.** Every candidate that reached the second
+  measurement passed it, and every rejected one was already below the incumbent on validation.
+- Seed 2, iteration 5 was Invalid: the proposal left the skill unchanged, and `confirm` does not measure that.
+  The strict rule would have measured the same skill again, noise would have decided its verdict, and what
+  it would have done afterwards is unknown.
+- The second measurement added no calls: it ran only for accepted skills, where it is the next iteration's
+  train rollout.
+
+### Limits
+- **Machine-wide hooks ran inside the agents of seeds 1 and 2** (command guards and a session log): the
+  harness's `--setting-sources ""` does not switch off managed hooks. Seed 0's workspace holds no session log
+  and no refusal by a guard. Both arms of a seed ran under the same hooks, so the gain inside a seed is a fair comparison. The
+  guards refused a command in 4 sessions of seed 1 (one of them a test task, 50193, with the skill) and
+  4 of seed 2 (one a test task, 3002, with the skill).
+- The shortest no-skill test session takes 20.4k (seed 1) and 20.1k (seed 2) input tokens against 14.7k in
+  seed 0. The cause is not established: another Claude Code version or the hooks.
+
+### Cost and conditions
+| seed | final skill | calls | input tokens | output tokens | API-minutes |
+|---|---|---|---|---|---|
+| 1 | `populate_cells_with_values`, 190 lines | 1,576 | 124.1M | 8.7M | 1,099 |
+| 2 | `openpyxl_formula_recalc`, 265 lines | 1,536 | 144.0M | 9.0M | 1,148 |
+
+- Both seeds ran one after the other in 7 h 00 min of wall clock, without a usage-limit wait or a failed step.
+- A difference from seed 0 mixes the split seed, the acceptance rule, the date, the Claude Code version
+  (2.1.355 here, an older one then), the hooks above and the agent sandbox, which now also denies
+  `/Applications` (commit f67e3dd). The agent's Python and libraries are pinned to seed 0's.
