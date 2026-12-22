@@ -210,7 +210,8 @@ Seed 2:
   the skill and none without it: 50193 (seed 1, failed) and 3002 (seed 2, passed). One task is 0.4 points.
 - The managed hooks were reinstalled at 14:50 on 2026-12-22, and what changed was not checked. Seed 1's
   no-skill test eval ran before that (12:18–12:45) and its with-skill eval after it (15:07–15:37), so its two arms
-  may have run under different hooks. All of seed 2 ran after it, with the same hooks installed for both arms.
+  may have run under different hooks. All of seed 2 ran after it; whether the hooks stayed the same during
+  seed 2 was not checked.
 - In either seed the two arms run different commands, so the hooks may have affected them differently. By how
   much was not measured: no run without the hooks exists.
 - The shortest no-skill test session takes 20.4k (seed 1) and 20.1k (seed 2) input tokens against 14.7k in
