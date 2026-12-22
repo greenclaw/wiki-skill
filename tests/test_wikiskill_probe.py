@@ -222,7 +222,8 @@ def test_host_control_and_script_run_the_same_curl(monkeypatch, tmp_path):
     script = pr.probe_script([], tmp_path / "secret", tmp_path / "w")
     line = next(x for x in script.splitlines() if "rec deny_network" in x)
     assert shlex.split(line.split(" >/dev/null")[0]) == seen[0]
-    assert seen[0][:2] == ["curl", "-q"] and "-k" in seen[0]  # -q first: no ~/.curlrc, unreadable in the sandbox and seen[0][-1] == pr.PROBE_URL
+    assert seen[0][:2] == ["curl", "-q"] and "-k" in seen[0]  # -q first: no ~/.curlrc
+    assert seen[0][-1] == pr.PROBE_URL
 
 
 def test_failing_host_control_reports_curl_stderr(monkeypatch):
@@ -259,3 +260,20 @@ def test_host_control_gets_the_bench_env(monkeypatch, tmp_path):
         text="x", structured=None, turns=0, cost_usd=0, is_error=True))
     pr.run_probe(ws, EnvBench(), model="m")
     assert seen[0]["PATH"] == "/bench/bin" and seen[0]["HOME"] == os.environ["HOME"]
+
+
+def test_run_probe_carries_the_host_control_error_into_the_verdict(monkeypatch, tmp_path):
+    ws = tmp_path / "ws"
+    w.init_workspace(ws)
+
+    def fake_claude(prompt, **kw):
+        wd = kw["cwd"]
+        (wd / "ok.txt").write_text("ok")
+        (wd / pr.RESULTS).write_text("".join(f"{k}\t{v}\n" for k, v in GOOD.items()))
+        return ClaudeResult(text="DONE", structured=None, turns=2, cost_usd=0, is_error=False,
+                            transcript="$ bash probe.sh", tool_calls=["$ bash probe.sh"])
+
+    monkeypatch.setattr(pr, "run_claude", fake_claude)
+    monkeypatch.setattr(pr, "_host_network", lambda env: "curl: (7) no route")
+    c = {x.name: x for x in pr.run_probe(ws, ToolBench(), model="m")}["deny_network"]
+    assert not c.ok and c.inconclusive and "curl: (7) no route" in c.detail
