@@ -51,12 +51,15 @@ Full numbers: [docs/results.md](docs/results.md). In short:
 - **LiveMath, Haiku**: test 22.6% → 58.1%, but almost all of it is a benchmark shortcut — the meta option
   "…a stronger result can be proven" is gold on 46% of items and never a distractor, and the Proposer
   finds it. On the items without it the gain is not distinguishable from zero.
-- **SpreadsheetBench**: Haiku 31.1% → 62.9%, Sonnet 24.6% → 90.4% on 280 test tasks; strong → weak skill
-  transfer beats self-evolution (Haiku with Sonnet's skill: 75.0%). The grader is a port of the official
+- **SpreadsheetBench**, 280 test tasks: Haiku gains 31.4 to 40.0 points over no skill on three split seeds
+  (seed 0: 31.1% → 62.9%). These are not independent repeats (the test sets share 189–198 of 280 tasks), and
+  machine-wide hooks ran inside the agents of seeds 1 and 2. Sonnet, one seed: 24.6% → 90.4%. On seed 0, strong → weak skill transfer beats
+  self-evolution (Haiku with Sonnet's skill: 75.0%). The grader is a port of the official
   `compare_workbooks` (0 disagreements on 800 comparisons, ceiling 396/400).
 - The paper's strict `>` gate on a 40-task validation split can select on noise (seen on held-out data).
   The default gate now measures a candidate a second time, on the training tasks, and accepts only a gain
-  above its own standard error; the runs above used the strict gate, still available as `--gate strict`.
+  above its own standard error. The paper's rule is still available as `--gate strict`; the runs above used
+  it, except Haiku seeds 1 and 2.
 
 Design: [docs/superpowers/specs/2026-09-22-wikiskill-design.md](docs/superpowers/specs/2026-09-22-wikiskill-design.md),
 [SpreadsheetBench](docs/superpowers/specs/2026-09-23-wikiskill-spreadsheetbench-design.md).
