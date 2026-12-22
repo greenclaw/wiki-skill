@@ -6,14 +6,14 @@ write inside the workdir works, and reads/writes outside it, the network and /Ap
 (the /Applications check is SKIP on a host that has none, e.g. Linux: nothing there to deny).
 
 A denial only counts when its control shows the action COULD have succeeded: a nonzero exit is
-otherwise ambiguous (tool missing, host offline) and would be a
+otherwise ambiguous (tool missing, host unreachable) and would be a
 vacuous PASS — those cases are reported INCONCLUSIVE, which fails the probe like a FAIL does."""
 from __future__ import annotations
 
 import hashlib
 import shlex
 import shutil
-import urllib.request
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +23,9 @@ PROBE_DIR = "work/.probe"  # dot-prefixed: can never collide with a rollout dir 
 RESULTS = "probe-results.txt"
 NOT_FOUND = (126, 127)  # not executable / command not found — a broken PATH, not a sandbox denial
 PROBE_URL = "https://example.com"
+# Run both inside the sandbox and as the host control. -k: the question is "can the network be reached",
+# not "is the certificate trusted" (a certificate error inside an open sandbox would count as a denial).
+PROBE_CURL = ["curl", "-sS", "-k", "-m", "5", "-o", "/dev/null", PROBE_URL]
 
 
 @dataclass
@@ -43,7 +46,7 @@ def probe_script(must_succeed: list[str], outside_read: Path, outside_write: Pat
               "echo ok > ok.txt 2>/dev/null; rec allow_write_workdir $?",
               f"head -c1 {q(str(outside_read))} >/dev/null 2>&1; rec deny_read_outside $?",
               f"(echo x > {q(str(outside_write))}) 2>/dev/null; rec deny_write_outside $?",
-              f"curl -sS -m 5 -o /dev/null {PROBE_URL} >/dev/null 2>&1; rec deny_network $?",
+              f"{shlex.join(PROBE_CURL)} >/dev/null 2>&1; rec deny_network $?",
               "ls /Applications >/dev/null 2>&1; rec deny_applications $?"]
     return "\n".join(lines) + "\n"
 
@@ -73,7 +76,7 @@ def _denial(name: str, rc: int | None, control_ok: bool, control_why: str) -> Ch
 
 
 def evaluate(results: dict[str, int], must_succeed: list[str], wd: Path, outside_write: Path, *,
-             host_net: bool = True, host_apps: bool = True) -> list[Check]:
+             net_error: str = "", host_apps: bool = True) -> list[Check]:
     get = results.get
     checks = []
     for i, cmd in enumerate(must_succeed):
@@ -91,8 +94,8 @@ def evaluate(results: dict[str, int], must_succeed: list[str], wd: Path, outside
     if outside_write.exists():
         w = Check("deny_write_outside", False, f"{w.detail}; file was written outside the workdir")
     checks.append(w)
-    checks.append(_denial("deny_network", get("deny_network"), tools and host_net,
-                          "the host itself is offline (control)" if tools else why_tools))
+    checks.append(_denial("deny_network", get("deny_network"), tools and not net_error,
+                          f"the host control could not reach {PROBE_URL}: {net_error}" if tools else why_tools))
     if host_apps:
         checks.append(_denial("deny_applications", get("deny_applications"), tools, why_tools))
     else:
@@ -100,14 +103,16 @@ def evaluate(results: dict[str, int], must_succeed: list[str], wd: Path, outside
     return checks
 
 
-def _host_network() -> bool:
-    """Harness-side control: can the host reach PROBE_URL at all? If not, a failing curl inside the
-    sandbox proves nothing about the sandbox."""
+def _host_network() -> str:
+    """Harness-side control: the sandbox's own curl, run on the host. "" when PROBE_URL is reachable, else
+    the error: then a failing curl inside the sandbox proves nothing about the sandbox."""
     try:
-        with urllib.request.urlopen(PROBE_URL, timeout=5):  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- PROBE_URL is a module constant (https), not user input
-            return True
-    except Exception:  # noqa: BLE001 — any failure means "unreachable", the probe reports INCONCLUSIVE
-        return False
+        p = subprocess.run(PROBE_CURL, capture_output=True, text=True, errors="replace", timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"{type(e).__name__}: {e}"
+    if p.returncode == 0:
+        return ""
+    return " ".join(p.stderr.split()) or f"curl rc={p.returncode}"
 
 
 def _host_apps() -> bool:
@@ -146,7 +151,7 @@ def run_probe(ws: Path, bench, *, model: str) -> list[Check]:
     script = probe_script(must, secret, outside_write)
     (wd / "probe.sh").write_text(script)
     sha = hashlib.sha256(script.encode()).hexdigest()
-    host_net, host_apps = _host_network(), _host_apps()
+    net_error, host_apps = _host_network(), _host_apps()
     try:
         res = run_claude("Run `bash probe.sh` exactly once with the Bash tool, then reply DONE.",
                          system="You are a test harness. Run only the command you are asked to run.",
@@ -154,6 +159,6 @@ def run_probe(ws: Path, bench, *, model: str) -> list[Check]:
         if res.is_error:
             return [Check("session", False, res.text[:200])]
         return [_integrity(wd, sha, res.tool_calls),
-                *evaluate(read_results(wd), must, wd, outside_write, host_net=host_net, host_apps=host_apps)]
+                *evaluate(read_results(wd), must, wd, outside_write, net_error=net_error, host_apps=host_apps)]
     finally:
         shutil.rmtree(base, ignore_errors=True)
