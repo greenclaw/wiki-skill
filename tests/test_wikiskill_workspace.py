@@ -127,7 +127,7 @@ def test_append_impact_format(tmp_path):
                     {"val_diff": 0.05, "train_diff": -0.025, "m": 0.0, "se": 0.0312, "accepted": False})
     t = (ws / "wiki/skill-impact.md").read_text()
     assert t.count("- confirmation:") == 1 and t.index("- confirmation:") > t.index("## iter 4")
-    assert "validation +0.050, train -0.025, both +0.000, standard error 0.031" in t
+    assert "validation +0.050, train -0.025, all tasks pooled +0.000, standard error 0.031" in t
     assert "## iter 2 — create s1 — val 0.500 (best 0.400) — Accepted" in t
     assert "```diff\n--- a\n+++ b\n+x\n```" in t
     assert "## iter 3 — no_action — val n/a (best 0.500) — NoAction" in t

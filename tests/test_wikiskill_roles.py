@@ -235,6 +235,16 @@ def test_propose_failed_call_is_not_a_role_error(monkeypatch, tmp_path):
     assert json.loads(log.read_text())["is_error"] is True
 
 
+def test_propose_exhausted_schema_retries_is_a_completed_call(monkeypatch, tmp_path):
+    ws = tmp_path / "ws"
+    w.init_workspace(ws)
+    monkeypatch.setattr(r, "run_claude", lambda *a, **k: ClaudeResult(
+        text="", structured=None, turns=9, cost_usd=0, is_error=True,
+        raw={"subtype": "error_max_structured_output_retries", "is_error": True}))
+    with pytest.raises(r.RoleError):  # Invalid in evolve, not a retry that may stall on one iteration
+        r.propose(ws, 1, [], model="haiku")
+
+
 def test_proposer_cannot_read_validation_test_or_gold_and_its_reads_are_logged(monkeypatch, tmp_path):
     """§3.1: the Raw Layer the Proposer inspects holds TRAINING traces. Its Read tool is not sandboxed,
     so validation/eval traces, the splits (LiveMath test answers) and the data dir (golden files) are

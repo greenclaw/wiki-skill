@@ -180,7 +180,8 @@ def propose(ws: Path, k: int, traces: list[Trace], *, model: str, max_turns: int
     res = run_claude(prompt, system=system, model=model, cwd=ws, tools=["Read"], max_turns=max_turns,
                      json_schema=PROPOSER_SCHEMA, settings=_proposer_settings(ws), stream=True)
     _log_role(log_to, res)
-    if res.is_error:
+    # running out of schema retries is a completed call without a usable proposal, not a failed one
+    if res.is_error and res.raw.get("subtype") != "error_max_structured_output_retries":
         raise CallError(f"proposer call failed: {res.text[:200]!r}; re-run to retry it")
     if not isinstance(res.structured, dict) or "action" not in res.structured:
         raise RoleError(f"proposer returned no structured output: {res.text[:200]!r}")

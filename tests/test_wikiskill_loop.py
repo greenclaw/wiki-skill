@@ -492,6 +492,26 @@ def test_old_state_resumes_as_strict_and_a_gate_mismatch_is_refused(monkeypatch,
     assert L.evolve(ws2, FakeBench(), iters=2, gate="confirm", **CONFIRM)["iteration"] == 2
 
 
+def test_gate_and_model_are_recorded_before_the_baseline(monkeypatch, tmp_path):
+    ws = _ws(tmp_path)
+    c = FakeClaude(monkeypatch, {"val-0": {100}}, [NO_ACTION], fail_once=["val-0/t101"])
+    with pytest.raises(r.RoleError):
+        L.evolve(ws, FakeBench(), iters=1, gate="strict", **CONFIRM)
+    with pytest.raises(L.EvolveError, match="strict"):
+        L.evolve(ws, FakeBench(), iters=1, gate="confirm", **CONFIRM)
+    assert L.evolve(ws, FakeBench(), iters=1, **CONFIRM)["gate"] == "strict" and len(c.of("val-0")) == 3
+
+
+def test_confirm_never_measures_a_proposal_that_changes_nothing(monkeypatch, tmp_path):
+    """A patch whose edits all miss leaves the skill as it was: any measured gain would be noise."""
+    miss = {"action": "patch", "name": "s1", "edits": [{"op": "replace", "target": "absent", "content": "x"}]}
+    ws = _ws(tmp_path, n_train=8, n_val=4)
+    c = FakeClaude(monkeypatch, {"val-0": {100}, "val-1": {100}, "iter-1": {0, 1, 2, 3, 4, 5}}, [CREATE, miss])
+    st = L.evolve(ws, FakeBench(), iters=2, **CONFIRM)
+    assert [h["outcome"] for h in st["history"]] == ["Accepted", "Invalid"]
+    assert c.of("val-2") == [] and c.of("confirm-2") == [] and (ws / "skills/s1/SKILL.md").exists()
+
+
 def test_failed_proposer_call_leaves_the_iteration_open(monkeypatch, tmp_path):
     ws = _ws(tmp_path)
     c = FakeClaude(monkeypatch, {"val-0": {100}}, [NO_ACTION, None], fail_once=["proposer"])

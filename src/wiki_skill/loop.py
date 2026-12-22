@@ -161,6 +161,7 @@ def evolve(ws: Path, bench: Bench, *, model: str, iters: int, parallel: int, gat
                           "mix models in one run — use the same --model or a new --ws")
     st["gate"] = _resolve_gate(st, gate)
     if st["r_best"] is None:
+        save_state(ws, st)  # model and gate hold from the first call, even if the baseline fails
         _baseline(ws, bench, st, val, model=model, parallel=parallel, log=log)
     roles = ws / "raw/roles"
     for k in range(st["iteration"] + 1, iters + 1):
@@ -193,6 +194,8 @@ def evolve(ws: Path, bench: Bench, *, model: str, iters: int, parallel: int, gat
                 entry["outcome"] = "NoAction"
             else:
                 diff, _ = apply_proposal(ws, p)  # line 12
+                if not diff and st["gate"] == "confirm":  # e.g. every edit missed: a gain could only be noise
+                    raise ProposalError("the proposal leaves the skill unchanged")
         except (RoleError, ProposalError) as e:  # a bad proposal; failed calls (CallError, rollouts) propagate
             entry["outcome"] = "Invalid"
             log(f"iter {k}: invalid proposal: {e}")

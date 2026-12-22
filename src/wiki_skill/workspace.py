@@ -163,7 +163,8 @@ def append_impact(ws: Path, k: int, p: dict, diff: str, r_val: float | None, r_b
              f"- action: {action}\n- skill: {name}\n- outcome: {outcome}\n")
     if gain:
         entry += (f"- confirmation: mean gain per task on validation {gain['val_diff']:+.3f}, train {gain['train_diff']:+.3f}, "
-                  f"both {gain['m']:+.3f}, standard error {gain['se']:.3f}; accepted only if both > standard error\n")
+                  f"all tasks pooled {gain['m']:+.3f}, standard error {gain['se']:.3f}; "
+                  "accepted only if the pooled gain exceeds the standard error\n")
     if diff:
         entry += f"\n```diff\n{diff.rstrip()}\n```\n"
     with (ws / "wiki/skill-impact.md").open("a") as f:
