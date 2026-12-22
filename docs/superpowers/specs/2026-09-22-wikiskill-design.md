@@ -31,13 +31,14 @@ Where Claude Code forces a deviation it is listed in §Deviations.
   dataset/{train,val,test}.jsonl   frozen split; {id, question, choices, answer}
   raw/iter-<k>/<task_id>.json      immutable traces: {split, prompt, response, answer, gold, score}
   raw/val-<k>/<task_id>.json       validation traces (k=0 is the empty-skill baseline)
+  raw/confirm-<k>/<task_id>.json   train traces of candidate k (gate "confirm"); renamed to raw/iter-<k+1> if accepted
   wiki/index.md                    one line per pattern (E.2 index format)
   wiki/log.md                      evolution log, appended by the Maintainer
   wiki/skill-impact.md             appended ONLY by the harness after gating
   wiki/patterns/<name>.md          one page per pattern
   skills/<name>/SKILL.md           full skill content (frontmatter + When to Apply + When NOT + Instructions)
   skills/<name>/PURPOSE.md         Origin + Patterns Addressed + Evolution History
-  state.json                       {model, iteration, r_best, history: [...], pending?}  (bench in dataset/meta.json)
+  state.json                       {model, gate, iteration, r_best, history: [...], pending?}  (bench in dataset/meta.json)
 ```
 
 The workspace is a git repository. Every iteration ends in one commit; an
@@ -183,6 +184,15 @@ Live smoke (manual): `init` + `run --iters 1` on 3 train / 3 val tasks with Haik
   significance is a later addition.
 - **Git per iteration** — the paper does not version the workspace; engram
   does, for the audit trail. It changes nothing in the algorithm.
+
+- **Acceptance rule** (2026-12-22) — the default gate, `confirm`, departs from Eq. 4. The paper accepts
+  any validation score above `R_best`; on a 40-task split that is within rerun noise, and one accepted
+  step of our runs was 6.1 points worse on test. `confirm` rejects a candidate below the incumbent on
+  validation, lets a tie through, then rolls the candidate out once on the train split and accepts only
+  when the mean per-task gain over validation and train together exceeds its standard error. The
+  incumbent's train score is its mean over all its train rollouts; an accepted confirmation becomes the
+  next iteration's train rollout. `run --gate strict` is the paper's rule. Numbers and limits:
+  `docs/results.md` §Acceptance rule.
 
 ## Known benchmark property (verified 2026-09-22)
 
