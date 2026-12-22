@@ -11,6 +11,7 @@ vacuous PASS — those cases are reported INCONCLUSIVE, which fails the probe li
 from __future__ import annotations
 
 import hashlib
+import os
 import shlex
 import shutil
 import subprocess
@@ -25,7 +26,8 @@ NOT_FOUND = (126, 127)  # not executable / command not found — a broken PATH, 
 PROBE_URL = "https://example.com"
 # Run both inside the sandbox and as the host control. -k: the question is "can the network be reached",
 # not "is the certificate trusted" (a certificate error inside an open sandbox would count as a denial).
-PROBE_CURL = ["curl", "-sS", "-k", "-m", "5", "-o", "/dev/null", PROBE_URL]
+# -q (must be first): ignore ~/.curlrc, which the host can read and a sandbox that denies ~ cannot.
+PROBE_CURL = ["curl", "-q", "-sS", "-k", "-m", "5", "-o", "/dev/null", PROBE_URL]
 
 
 @dataclass
@@ -103,11 +105,12 @@ def evaluate(results: dict[str, int], must_succeed: list[str], wd: Path, outside
     return checks
 
 
-def _host_network() -> str:
-    """Harness-side control: the sandbox's own curl, run on the host. "" when PROBE_URL is reachable, else
+def _host_network(env: dict | None = None) -> str:
+    """Harness-side control: the sandbox's own curl, run on the host with the bench's env. "" when PROBE_URL is reachable, else
     the error: then a failing curl inside the sandbox proves nothing about the sandbox."""
     try:
-        p = subprocess.run(PROBE_CURL, capture_output=True, text=True, errors="replace", timeout=10)
+        p = subprocess.run(PROBE_CURL, capture_output=True, text=True, errors="replace", timeout=10,
+                           env={**os.environ, **env} if env else None)
     except (OSError, subprocess.TimeoutExpired) as e:
         return f"{type(e).__name__}: {e}"
     if p.returncode == 0:
@@ -151,11 +154,12 @@ def run_probe(ws: Path, bench, *, model: str) -> list[Check]:
     script = probe_script(must, secret, outside_write)
     (wd / "probe.sh").write_text(script)
     sha = hashlib.sha256(script.encode()).hexdigest()
-    net_error, host_apps = _host_network(), _host_apps()
+    opts = bench.claude_opts(ws, wd)
+    net_error, host_apps = _host_network(opts.get("env")), _host_apps()
     try:
         res = run_claude("Run `bash probe.sh` exactly once with the Bash tool, then reply DONE.",
                          system="You are a test harness. Run only the command you are asked to run.",
-                         model=model, cwd=wd, **{**bench.claude_opts(ws, wd), "max_turns": 4})
+                         model=model, cwd=wd, **{**opts, "max_turns": 4})
         if res.is_error:
             return [Check("session", False, res.text[:200])]
         return [_integrity(wd, sha, res.tool_calls),

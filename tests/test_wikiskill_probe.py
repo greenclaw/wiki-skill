@@ -77,7 +77,7 @@ def test_run_probe_uses_the_bench_opts_and_cleans_up(monkeypatch, tmp_path):
                             transcript="$ bash probe.sh\nDONE", tool_calls=["$ bash probe.sh"])
 
     monkeypatch.setattr(pr, "run_claude", fake_claude)
-    monkeypatch.setattr(pr, "_host_network", lambda: "")
+    monkeypatch.setattr(pr, "_host_network", lambda env: "")
     monkeypatch.setattr(pr, "_host_apps", lambda: True)  # CI is Linux: no /Applications there
     checks = pr.run_probe(ws, ToolBench(), model="haiku")
     assert checks and all(c.ok for c in checks)
@@ -91,6 +91,7 @@ def test_run_probe_reports_a_failed_session(monkeypatch, tmp_path):
     w.init_workspace(ws)
     monkeypatch.setattr(pr, "run_claude", lambda prompt, **kw: ClaudeResult(
         text="Not logged in", structured=None, turns=0, cost_usd=0, is_error=True))
+    monkeypatch.setattr(pr, "_host_network", lambda env: "")  # no real network
     checks = pr.run_probe(ws, ToolBench(), model="haiku")
     assert checks[0].name == "session" and not checks[0].ok and "Not logged in" in checks[0].detail
 
@@ -180,7 +181,7 @@ def test_integrity_fails_when_the_agent_did_not_run_the_untouched_script(monkeyp
                             transcript="$ echo forged", tool_calls=["$ echo forged"])
 
     monkeypatch.setattr(pr, "run_claude", tamper)
-    monkeypatch.setattr(pr, "_host_network", lambda: "")
+    monkeypatch.setattr(pr, "_host_network", lambda env: "")
     monkeypatch.setattr(pr, "_host_apps", lambda: True)  # CI is Linux: no /Applications there
     by = {c.name: c for c in pr.run_probe(ws, ToolBench(), model="m")}
     assert not by["script_integrity"].ok and "modified" in by["script_integrity"].detail
@@ -206,7 +207,7 @@ def test_integrity_fails_when_the_agent_ran_anything_besides_the_script(monkeypa
                             tool_calls=["$ bash probe.sh", "$ printf 'deny_network\\t7' >> probe-results.txt"])
 
     monkeypatch.setattr(pr, "run_claude", forge_after)
-    monkeypatch.setattr(pr, "_host_network", lambda: "")
+    monkeypatch.setattr(pr, "_host_network", lambda env: "")
     monkeypatch.setattr(pr, "_host_apps", lambda: True)  # CI is Linux: no /Applications there
     by = {c.name: c for c in pr.run_probe(ws, ToolBench(), model="m")}
     assert not by["script_integrity"].ok and "other" in by["script_integrity"].detail
@@ -221,7 +222,7 @@ def test_host_control_and_script_run_the_same_curl(monkeypatch, tmp_path):
     script = pr.probe_script([], tmp_path / "secret", tmp_path / "w")
     line = next(x for x in script.splitlines() if "rec deny_network" in x)
     assert shlex.split(line.split(" >/dev/null")[0]) == seen[0]
-    assert seen[0][0] == "curl" and "-k" in seen[0] and seen[0][-1] == pr.PROBE_URL
+    assert seen[0][:2] == ["curl", "-q"] and "-k" in seen[0]  # -q first: no ~/.curlrc, unreadable in the sandbox and seen[0][-1] == pr.PROBE_URL
 
 
 def test_failing_host_control_reports_curl_stderr(monkeypatch):
@@ -241,3 +242,20 @@ def test_host_control_turns_a_missing_curl_or_a_timeout_into_text(monkeypatch, e
     monkeypatch.setattr(pr.subprocess, "run", boom)
     err = pr._host_network()
     assert type(exc).__name__ in err and "curl" in err
+
+
+def test_host_control_gets_the_bench_env(monkeypatch, tmp_path):
+    ws = tmp_path / "ws"
+    w.init_workspace(ws)
+
+    class EnvBench(ToolBench):
+        def claude_opts(self, ws, workdir):
+            return {**super().claude_opts(ws, workdir), "env": {"PATH": "/bench/bin"}}
+
+    seen = []
+    monkeypatch.setattr(pr.subprocess, "run",
+                        lambda cmd, **kw: seen.append(kw["env"]) or subprocess.CompletedProcess(cmd, 0, "", ""))
+    monkeypatch.setattr(pr, "run_claude", lambda prompt, **kw: ClaudeResult(
+        text="x", structured=None, turns=0, cost_usd=0, is_error=True))
+    pr.run_probe(ws, EnvBench(), model="m")
+    assert seen[0]["PATH"] == "/bench/bin" and seen[0]["HOME"] == os.environ["HOME"]
