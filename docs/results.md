@@ -161,9 +161,10 @@ Does the Haiku gain of seed 0 repeat on other splits? Two more runs with split s
   a few tenths from those in its own section.
 
 ### What the acceptance rule did
-"incumbent val" is the validation score to beat; the four gain columns are the second measurement (see
-Acceptance rule), which runs only when a candidate is not below the incumbent. "strict rule" is the paper's
-`>` on the same candidate and incumbent.
+"incumbent val" is the validation score to beat. The four gain columns are what \`confirm\` decides on, filled only
+for a candidate not below the incumbent: "gain val" comes from the validation rollout already in "val", "gain
+train" from the second measurement on the training tasks, "mean gain" and "se" (standard error) pool both
+(see Acceptance rule). "strict rule" is the paper's \`>\` on the same candidate and incumbent.
 
 Seed 1:
 
@@ -186,25 +187,29 @@ Seed 2:
 | 2 | patch | 0.525 | 0.475 | +0.050 | +0.075 | +0.067 | 0.048 | Accepted | accept |
 | 3 | patch | 0.675 | 0.525 | +0.150 | +0.237 | +0.208 | 0.051 | Accepted | accept |
 | 4 | patch | 0.625 | 0.675 | — | — | — | — | Rejected | reject |
-| 5 | patch | — | 0.675 | — | — | — | — | Invalid | — |
+| 5 | patch | — | 0.675 | — | — | — | — | Invalid | would measure |
 | 6 | patch | 0.600 | 0.675 | — | — | — | — | Rejected | reject |
 | 7 | create | 0.625 | 0.675 | — | — | — | — | Rejected | reject |
 | 8 | patch | 0.575 | 0.675 | — | — | — | — | Rejected | reject |
 
-- **The new rule was not tested against the paper's here.** Every candidate that reached the second
-  measurement passed it, and every rejected one was already below the incumbent on validation.
-- Seed 2, iteration 5 was Invalid: the proposal left the skill unchanged, and `confirm` does not measure that.
-  The strict rule would have measured the same skill again, noise would have decided its verdict, and what
-  it would have done afterwards is unknown.
+- **One divergence: seed 2, iteration 5.** The proposal left the skill unchanged. \`confirm\` marked it Invalid
+  without measuring it; the strict rule would have rolled it out on validation again, noise would have decided
+  its verdict, and what it would have done afterwards is unknown.
+- Everywhere else these runs do not test the new rule against the paper's: every candidate that reached the
+  second measurement passed it, and every rejected one was already below the incumbent on validation.
 - The second measurement added no calls: it ran only for accepted skills, where it is the next iteration's
   train rollout.
 
 ### Limits
 - **Machine-wide hooks ran inside the agents of seeds 1 and 2** (command guards and a session log): the
-  harness's `--setting-sources ""` does not switch off managed hooks. Seed 0's workspace holds no session log
-  and no refusal by a guard. Both arms of a seed ran under the same hooks, so the gain inside a seed is a fair comparison. The
-  guards refused a command in 4 sessions of seed 1 (one of them a test task, 50193, with the skill) and
-  4 of seed 2 (one a test task, 3002, with the skill).
+  harness's \`--setting-sources ""\` does not switch off managed hooks. Such hooks can refuse a command, rewrite it
+  (for example wrap a \`cd\` in a subshell) and add text to the agent's context. Only refusals show in the
+  traces, so they are a lower bound of the hooks' effect. Seed 0's workspace holds no session log and no
+  refusal by a guard.
+- A guard refused a command in 4 sessions of seed 1 and 4 of seed 2. One per seed was a test task, both with
+  the skill and none without it: 50193 (seed 1, failed) and 3002 (seed 2, passed). One task is 0.4 points.
+- Both arms of a seed ran with the same hooks installed, but the arms run different commands, so the hooks
+  may have affected them differently. By how much was not measured: no run without the hooks exists.
 - The shortest no-skill test session takes 20.4k (seed 1) and 20.1k (seed 2) input tokens against 14.7k in
   seed 0. The cause is not established: another Claude Code version or the hooks.
 
