@@ -11,13 +11,14 @@ harness. Moved out of engram (`engram evolve`) with its history; behaviour uncha
 
 Python via **uv** (never pip). CI runs `uv sync --locked`.
 - `uv sync`; `uv run pytest -q`; `uvx ruff check .`
-- `uv run wiki-skill init --ws <dir> --bench livemath|spreadsheetbench --seed 0` / `run --ws <dir> --model haiku --iters 8` / `eval --ws <dir> --split test [--skills <other-ws>]` / `status --ws <dir>` / `probe --ws <dir>`.
+- `uv run wiki-skill init --ws <dir> --bench livemath|spreadsheetbench --seed 0` / `run --ws <dir> --model haiku --iters 8 [--gate confirm|strict]` / `eval --ws <dir> --split test [--skills <other-ws>]` / `status --ws <dir>` / `probe --ws <dir>`.
 - `probe`: run before any costly run. One agent session through the bench's real `claude_opts` executes a harness-written script; PASS only if the bench's must-succeed commands work (e.g. the venv's python3 imports openpyxl) and reads/writes outside the workdir, network and /Applications are denied (SKIP on a host without /Applications); verdicts from files, not the model's report.
 
 ## Rules
 
-- Three-layer workspace (`raw/ wiki/ skills/`), its own git repo. Inference Agent / Wiki Maintainer / ReAct Skill Proposer are headless `claude -p` with the Appendix E prompts (`src/wiki_skill/prompts/`). Strict validation gate (Eq. 4) with skills-only rollback via `accepted-<k>` tags; `wiki/skill-impact.md` is written by the harness only.
-- Failed `claude` calls fail the rollout loud (`<id>.error.json`; a re-run retries only those); `run` resumes mid-iteration without re-running the Maintainer or Proposer (`state.json` `pending`); `eval` traces are cached per skill content.
+- Three-layer workspace (`raw/ wiki/ skills/`), its own git repo. Inference Agent / Wiki Maintainer / ReAct Skill Proposer are headless `claude -p` with the Appendix E prompts (`src/wiki_skill/prompts/`). Validation gate with skills-only rollback via `accepted-<k>` tags; `wiki/skill-impact.md` is written by the harness only.
+- Gate `confirm` (default, departs from Eq. 4): a candidate not below the incumbent on validation is rolled out once on train (`raw/confirm-<k>`) and accepted only when the mean per-task gain over both splits exceeds its standard error (`loop.confirm_gain`); an accepted confirmation is renamed to the next `raw/iter-<k+1>`. `--gate strict` is the paper's rule. The gate is recorded in `state.json`; a resume with another one is refused, and an old state without the field is `strict`. Why: `docs/results.md` §Acceptance rule.
+- Failed `claude` calls fail the rollout loud (`<id>.error.json`; a re-run retries only those); a failed Proposer call stops the run with the iteration open (a completed call without a usable proposal is Invalid); `run` resumes mid-iteration without re-running the Maintainer or Proposer (`state.json` `pending`); `eval` traces are cached per skill content.
 - `status` is read-only and must keep rendering histories written by older versions.
 - Prompt files are sent to the model verbatim: never add headers or comments to them (attribution lives in `prompts/README.md` and NOTICE).
 - `src/wiki_skill/sb_grader.py` is CC BY-SA 4.0 (adapted from the official SpreadsheetBench grader); keep its header and keep the official semantics.

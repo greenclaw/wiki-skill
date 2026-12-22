@@ -6,6 +6,7 @@ from wiki_skill import loop as L
 from wiki_skill import roles as r
 from wiki_skill import workspace as w
 from wiki_skill.bench import write_split
+from wiki_skill.claude import ClaudeResult
 
 
 class FakeBench:
@@ -75,7 +76,7 @@ def _wire(monkeypatch, val_scores, proposals, maint=None):
 
 CREATE = {"action": "create", "name": "s1", "skill_md": "---\nname: s1\n---\nrule\n", "purpose_md": "why"}
 PATCH = {"action": "patch", "name": "s1", "edits": [{"op": "append", "content": "rule2"}]}
-QUIET = {"log": lambda *a: None}
+QUIET = {"log": lambda *a: None, "gate": "strict"}  # the paper's rule; the default gate has its own tests below
 
 
 def test_gate_accept_and_early_stop(monkeypatch, tmp_path):
@@ -337,7 +338,7 @@ def test_default_log_flushes_so_progress_reaches_a_redirected_log(monkeypatch, t
     _wire(monkeypatch, val_scores=[0.5, 0.5], proposals=[CREATE])
     calls = []
     monkeypatch.setattr(L, "print", lambda *a, **kw: calls.append(kw), raising=False)
-    L.evolve(ws, FakeBench(), model="m", iters=1, parallel=1)
+    L.evolve(ws, FakeBench(), model="m", iters=1, parallel=1, gate="strict")
     assert calls and all(kw.get("flush") is True for kw in calls)
 
 
@@ -346,3 +347,160 @@ def test_proposer_is_told_the_bench_task(monkeypatch, tmp_path):
     it = _wire(monkeypatch, val_scores=[0.5, 0.5], proposals=[CREATE])
     L.evolve(ws, FakeBench(), model="m", iters=1, parallel=1, **QUIET)
     assert it["task_desc"] == "fake tasks for tests"
+
+
+# --- the default "confirm" gate: the real rollout, only roles.run_claude is faked ---
+
+CONFIRM = {"model": "m", "parallel": 1, "log": lambda *a: None}
+NO_ACTION = {"action": "no_action"}
+
+
+class FakeClaude:
+    """Answers every role. `wrong`: rollout dir → numbers of the tasks answered wrong (default none).
+    `fail_once`: calls ("confirm-1/t3", "proposer") whose first attempt is a failed call."""
+
+    def __init__(self, monkeypatch, wrong, proposals, fail_once=()):
+        self.wrong, self.proposals, self.fail_once = wrong, list(proposals), set(fail_once)
+        self.calls = []
+        monkeypatch.setattr(r, "run_claude", self)
+
+    def __call__(self, prompt, *, cwd, json_schema=None, **kw):
+        role = {id(r.MAINTAINER_SCHEMA): "maintainer", id(r.PROPOSER_SCHEMA): "proposer"}.get(id(json_schema))
+        key = role or f"{cwd.parent.name}/{cwd.name}"
+        self.calls.append(key)
+        text, out, err = "", None, key in self.fail_once
+        if err:
+            self.fail_once.remove(key)
+            text = "usage limit reached"
+        elif role == "maintainer":
+            out = {"update_index": "# idx", "append_log": "found p"}
+        elif role == "proposer":
+            out = self.proposals.pop(0)
+        else:
+            text = "B" if int(cwd.name[1:]) in self.wrong.get(cwd.parent.name, ()) else "A"
+        return ClaudeResult(text=text, structured=out, turns=1, cost_usd=0, is_error=err)
+
+    def of(self, name):
+        return [c for c in self.calls if c == name or c.startswith(name + "/")]
+
+
+def test_confirm_rejects_a_validation_gain_that_train_does_not_confirm(monkeypatch, tmp_path):
+    ws = _ws(tmp_path, n_train=8, n_val=4)
+    c = FakeClaude(monkeypatch, {"val-0": {100, 101}, "val-1": {100}, "iter-1": {0, 1}, "confirm-1": {0, 1, 2}}, [CREATE])
+    st = L.evolve(ws, FakeBench(), iters=1, **CONFIRM)
+    h = st["history"][0]
+    assert h["outcome"] == "Rejected" and h["r_val"] == 0.75 and st["r_best"] == 0.5 and st["gate"] == "confirm"
+    assert not (ws / "skills/s1").exists()
+    assert h["confirm"]["val_diff"] == 0.25 and h["confirm"]["train_diff"] == -0.125
+    assert h["confirm"]["m"] == 0.0 and h["confirm"]["se"] > 0
+    lines = [x for x in (ws / "wiki/skill-impact.md").read_text().splitlines() if x.startswith("- confirmation:")]
+    assert len(lines) == 1 and "+0.250" in lines[0] and "-0.125" in lines[0]
+    assert json.loads((ws / "raw/confirm-1/t0.json").read_text())["split"] == "train"
+    assert h["usage"]["calls"] == len(c.calls) - 4 == 8 + 4 + 8 + 2  # all but the baseline
+
+
+def test_confirmed_gain_is_accepted_and_reused_as_the_next_train_rollout(monkeypatch, tmp_path):
+    ws = _ws(tmp_path, n_train=8, n_val=4)
+    c = FakeClaude(monkeypatch, {"val-0": {100, 101}, "val-1": {100}, "iter-1": {0, 1, 2, 3}, "confirm-1": {0}},
+                   [CREATE, NO_ACTION])
+    st = L.evolve(ws, FakeBench(), iters=1, **CONFIRM)
+    assert st["history"][0]["outcome"] == "Accepted" and st["r_best"] == 0.75
+    assert "accepted-1" in w.git(ws, "tag") and (ws / "raw/confirm-1").is_dir()
+    assert st["history"][0]["usage"]["calls"] == 8 + 4 + 2  # the confirmation belongs to iteration 2
+    st = L.evolve(ws, FakeBench(), iters=2, **CONFIRM)
+    assert c.of("iter-2") == [] and len(c.of("confirm-1")) == 8
+    assert not (ws / "raw/confirm-1").exists() and len(list((ws / "raw/iter-2").glob("*.json"))) == 8
+    assert st["history"][1]["outcome"] == "NoAction" and "confirm" not in st["history"][1]
+    assert sum(h["usage"]["calls"] for h in st["history"]) == len(c.calls) - 4  # nothing counted twice
+
+
+def test_confirm_screen_ties_go_on_and_losses_do_not(monkeypatch, tmp_path):
+    ws = _ws(tmp_path, n_train=8, n_val=4)
+    c = FakeClaude(monkeypatch, {"val-0": {100}, "val-1": {100, 101}, "val-2": {101}, "iter-1": {0, 1, 2, 3},
+                                 "iter-2": {0, 1, 2, 3}}, [CREATE, CREATE])
+    st = L.evolve(ws, FakeBench(), iters=2, **CONFIRM)
+    assert [h["outcome"] for h in st["history"]] == ["Rejected", "Accepted"]
+    assert c.of("confirm-1") == [] and "confirm" not in st["history"][0]
+    assert len(c.of("confirm-2")) == 8 and st["history"][1]["confirm"]["val_diff"] == 0.0
+
+
+def test_confirm_compares_with_the_mean_of_every_incumbent_train_rollout(monkeypatch, tmp_path):
+    ws = _ws(tmp_path, n_train=8, n_val=4)
+    FakeClaude(monkeypatch, {"val-0": {100}, "val-1": {100}, "confirm-1": {0, 1, 2, 3},
+                             "iter-2": {0, 1, 2, 3}, "val-2": {100}, "confirm-2": {0}}, [CREATE, CREATE])
+    st = L.evolve(ws, FakeBench(), iters=2, **CONFIRM)
+    # incumbent S_0: 8/8 in iter-1, 4/8 in iter-2 → mean 0.75; the candidate has 7/8
+    assert st["history"][1]["confirm"]["train_diff"] == 0.125
+    # after an acceptance the older skill's rollouts no longer count
+    ws2 = _ws(tmp_path / "b", n_train=8, n_val=4)
+    FakeClaude(monkeypatch, {"iter-1": {0, 1, 2, 3, 4, 5}, "val-0": {100}, "val-1": {100}, "confirm-1": {0},
+                             "val-2": {100}, "confirm-2": {0, 1}}, [CREATE, PATCH])
+    st = L.evolve(ws2, FakeBench(), iters=2, **CONFIRM)
+    assert [h["outcome"] for h in st["history"]] == ["Accepted", "Rejected"]
+    assert st["history"][1]["confirm"]["train_diff"] == -0.125
+
+
+def test_confirm_gain_numbers_and_exact_boundary():
+    g = L.confirm_gain({"v": 1.0}, {"v": 0.0}, {"a": 1.0, "b": 1.0, "c": 0.0},
+                       [{"a": 1.0, "b": 0.0, "c": 0.0}, {"a": 0.0, "b": 0.0, "c": 0.0}])
+    assert g["val_diff"] == 1.0 and g["train_diff"] == 0.5  # differences 1, 0.5, 1, 0
+    assert g["m"] == 0.625 and g["se"] == pytest.approx(0.239357) and g["accepted"] is True
+    # one task gained and nothing else: m == se == 1/n exactly, so never accepted, whatever floats round to
+    for n in range(2, 130):
+        zeros = {str(i): 0.0 for i in range(n)}
+        assert L.confirm_gain({"v": 1.0}, {"v": 0.0}, zeros, [zeros])["accepted"] is False
+    same = {"a": 0.0, "b": 0.0}
+    assert L.confirm_gain({"v": 0.0}, {"v": 0.0}, same, [same])["accepted"] is False  # se = 0, m = 0
+    assert L.confirm_gain({"v": 1.0}, {"v": 0.0}, {"a": 1.0, "b": 1.0}, [same])["accepted"] is True  # se = 0, m > 0
+    with pytest.raises(L.EvolveError):
+        L.confirm_gain({"v": 1.0}, {"v": 0.0}, {"a": 1.0}, [same])
+
+
+@pytest.mark.parametrize("confirm_wrong, outcome", [({0}, "Accepted"), ({0, 1, 2, 3, 4}, "Rejected")])
+def test_crash_inside_the_confirmation_resumes_with_the_same_verdict(monkeypatch, tmp_path, confirm_wrong, outcome):
+    wrong = {"val-0": {100, 101}, "val-1": {100}, "iter-1": {0, 1, 2, 3}, "confirm-1": confirm_wrong}
+    clean = _ws(tmp_path / "clean", n_train=8, n_val=4)
+    FakeClaude(monkeypatch, wrong, [CREATE])
+    expected = L.evolve(clean, FakeBench(), iters=1, **CONFIRM)["history"]
+    ws = _ws(tmp_path, n_train=8, n_val=4)
+    c = FakeClaude(monkeypatch, wrong, [CREATE], fail_once=["confirm-1/t3", "confirm-1/t5"])
+    with pytest.raises(r.RoleError, match="2 of 8 rollouts failed in confirm-1"):
+        L.evolve(ws, FakeBench(), iters=1, **CONFIRM)
+    assert L.load_state(ws)["history"] == []
+    before = len(c.calls)
+    st = L.evolve(ws, FakeBench(), iters=1, **CONFIRM)
+    assert c.calls[before:] == ["confirm-1/t3", "confirm-1/t5"]
+    assert st["history"] == expected and expected[0]["outcome"] == outcome
+
+
+def test_old_state_resumes_as_strict_and_a_gate_mismatch_is_refused(monkeypatch, tmp_path):
+    ws = _ws(tmp_path)
+    c = FakeClaude(monkeypatch, {"iter-1": {0, 1, 2}}, [])
+    L.save_state(ws, {"iteration": 0, "r_best": 0.5, "history": [], "stopped": False, "model": "m"})
+    w.tag(ws, "accepted-0")
+    with pytest.raises(L.EvolveError, match="strict"):
+        L.evolve(ws, FakeBench(), iters=1, gate="confirm", **CONFIRM)
+    assert c.calls == [] and "gate" not in L.load_state(ws)
+    c.proposals, c.wrong["val-1"] = [CREATE], {100}  # a tie at 0.5
+    st = L.evolve(ws, FakeBench(), iters=1, **CONFIRM)
+    assert st["gate"] == "strict" and st["history"][0]["outcome"] == "Rejected" and c.of("confirm-1") == []
+    ws2 = _ws(tmp_path / "new")
+    FakeClaude(monkeypatch, {"val-0": {100}}, [NO_ACTION, NO_ACTION])
+    assert L.evolve(ws2, FakeBench(), iters=1, **CONFIRM)["gate"] == "confirm"
+    with pytest.raises(L.EvolveError, match="confirm"):
+        L.evolve(ws2, FakeBench(), iters=2, gate="strict", **CONFIRM)
+    assert L.evolve(ws2, FakeBench(), iters=2, gate="confirm", **CONFIRM)["iteration"] == 2
+
+
+def test_failed_proposer_call_leaves_the_iteration_open(monkeypatch, tmp_path):
+    ws = _ws(tmp_path)
+    c = FakeClaude(monkeypatch, {"val-0": {100}}, [NO_ACTION, None], fail_once=["proposer"])
+    with pytest.raises(r.CallError, match="usage limit reached"):
+        L.evolve(ws, FakeBench(), iters=1, **CONFIRM)
+    st = L.load_state(ws)
+    assert st["iteration"] == 0 and st["history"] == [] and st["pending"] == {"k": 1, "proposal": None}
+    before = len(c.calls)
+    st = L.evolve(ws, FakeBench(), iters=1, **CONFIRM)
+    assert c.calls[before:] == ["proposer"] and st["history"][0]["outcome"] == "NoAction"
+    st = L.evolve(ws, FakeBench(), iters=2, **CONFIRM)  # a completed call without a proposal
+    assert st["history"][1]["outcome"] == "Invalid"

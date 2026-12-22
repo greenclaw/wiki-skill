@@ -98,7 +98,7 @@ def test_rollout_runs_each_task_in_its_own_prepared_workdir(monkeypatch, tmp_pat
 def test_rollout_split_labels(monkeypatch, tmp_path):
     monkeypatch.setattr(r, "run_claude", lambda *a, **k: ClaudeResult(
         text="", structured=None, turns=1, cost_usd=0, is_error=False))
-    for name, split in (("val-3", "val"), ("eval-test-self", "test")):
+    for name, split in (("val-3", "val"), ("eval-test-self", "test"), ("confirm-3", "train")):
         tr = r.rollout(LiveMath(), tmp_path, [_task(0)], skills_text="", model="m", parallel=1, out_dir=tmp_path / name)
         assert tr[0]["split"] == split
 
@@ -221,6 +221,18 @@ def test_propose_missing_structured_raises(monkeypatch, tmp_path):
         text="ran out of turns", structured=None, turns=25, cost_usd=0, is_error=False))
     with pytest.raises(r.RoleError):
         r.propose(ws, 1, [], model="haiku")
+
+
+def test_propose_failed_call_is_not_a_role_error(monkeypatch, tmp_path):
+    ws = tmp_path / "ws"
+    w.init_workspace(ws)
+    log = ws / "raw/roles/iter-1-proposer.json"
+    monkeypatch.setattr(r, "run_claude", lambda *a, **k: ClaudeResult(
+        text="usage limit reached", structured=None, turns=0, cost_usd=0, is_error=True))
+    with pytest.raises(r.CallError, match="usage limit reached"):
+        r.propose(ws, 1, [], model="haiku", log_to=log)
+    assert not issubclass(r.CallError, r.RoleError)  # evolve records a RoleError as an Invalid iteration
+    assert json.loads(log.read_text())["is_error"] is True
 
 
 def test_proposer_cannot_read_validation_test_or_gold_and_its_reads_are_logged(monkeypatch, tmp_path):

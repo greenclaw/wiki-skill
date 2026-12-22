@@ -8,6 +8,7 @@ from pathlib import Path
 
 from wiki_skill.bench import BENCH_NAMES, get_bench, write_split
 from wiki_skill.loop import (
+    GATES,
     EvolveError,
     evaluate,
     evolve,
@@ -32,6 +33,9 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--model", default="haiku")
     pr.add_argument("--iters", type=int, default=8)
     pr.add_argument("--parallel", type=int, default=8)
+    pr.add_argument("--gate", default=None, choices=GATES,
+                    help="acceptance rule: confirm (default) re-measures a candidate on the train tasks, "
+                         "strict is the paper's Eq. 4; a resume keeps the recorded one")
     pv = es.add_parser("eval", help="score the active skills on a split (empty skills = no-skill baseline)")
     pv.add_argument("--ws", required=True)
     pv.add_argument("--split", default="test", choices=["train", "val", "test"])
@@ -70,7 +74,8 @@ def run(args) -> int:
     bench = get_bench(_meta(ws)["bench"])
     if args.cmd == "run":
         try:
-            st = evolve(ws, bench, model=args.model, iters=args.iters, parallel=args.parallel)
+            st = evolve(ws, bench, model=args.model, iters=args.iters, parallel=args.parallel,
+                        gate=args.gate)
         except EvolveError as e:
             print(f"wiki-skill: {e}", file=sys.stderr)
             return 2
@@ -96,7 +101,8 @@ def run(args) -> int:
     print("k\taction\tskill\tval\tbest\toutcome\tcalls\tin_tok\tout_tok\tapi_min")
     for h in st["history"]:
         val = "n/a" if h["r_val"] is None else f"{h['r_val']:.3f}"
-        u = iteration_usage(ws, h["k"])  # from raw/, so histories written before usage tracking still render
+        # from raw/, so histories written before usage tracking still render
+        u = iteration_usage(ws, h["k"], h["outcome"])
         print(f"{h['k']}\t{h['action']}\t{h['name']}\t{val}\t{h['r_best']:.3f}\t{h['outcome']}\t{_usage_cols(u)}")
     t = usage_of(sorted((ws / "raw").rglob("*.json")))
     print(f"total (all raw/ incl. baseline and evals)\t\t\t\t\t\t{_usage_cols(t)}")

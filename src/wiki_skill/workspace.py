@@ -152,13 +152,18 @@ def apply_proposal(ws: Path, p: dict) -> tuple[str, list[str]]:
     return diff, skipped
 
 
-def append_impact(ws: Path, k: int, p: dict, diff: str, r_val: float | None, r_best: float, outcome: str) -> None:
-    """The harness-only audit entry of §3.2.4: proposal metadata, full diff, val score, outcome."""
+def append_impact(ws: Path, k: int, p: dict, diff: str, r_val: float | None, r_best: float, outcome: str,
+                  gain: dict | None = None) -> None:
+    """The harness-only audit entry of §3.2.4: proposal metadata, full diff, val score, outcome, and the
+    numbers of the confirmation (loop.confirm_gain) when one ran."""
     action, name = p.get("action", "?"), p.get("name", "")
     val = f"{r_val:.3f}" if r_val is not None else "n/a"
     head = f"{action} {name}".strip()
     entry = (f"## iter {k} — {head} — val {val} (best {r_best:.3f}) — {outcome}\n\n"
              f"- action: {action}\n- skill: {name}\n- outcome: {outcome}\n")
+    if gain:
+        entry += (f"- confirmation: mean gain per task on validation {gain['val_diff']:+.3f}, train {gain['train_diff']:+.3f}, "
+                  f"both {gain['m']:+.3f}, standard error {gain['se']:.3f}; accepted only if both > standard error\n")
     if diff:
         entry += f"\n```diff\n{diff.rstrip()}\n```\n"
     with (ws / "wiki/skill-impact.md").open("a") as f:

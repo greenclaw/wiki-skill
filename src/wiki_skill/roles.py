@@ -45,6 +45,10 @@ class RoleError(RuntimeError):
     """A role returned no usable structured output."""
 
 
+class CallError(RuntimeError):
+    """The Proposer's call itself failed (usage limit, network, timeout): retry it, never record a verdict."""
+
+
 class Trace(TypedDict, total=False):
     id: str
     split: str
@@ -57,9 +61,9 @@ class Trace(TypedDict, total=False):
 
 
 def _split_of(out_dir: Path) -> str:
-    """iter-<k> → train; val-<k> → val; eval-<split>-<label> → <split>."""
+    """iter-<k>, confirm-<k> → train; val-<k> → val; eval-<split>-<label> → <split>."""
     name = out_dir.name
-    if name.startswith("iter-"):
+    if name.startswith(("iter-", "confirm-")):
         return "train"
     if name.startswith("eval-"):
         return name.split("-")[1]
@@ -176,6 +180,8 @@ def propose(ws: Path, k: int, traces: list[Trace], *, model: str, max_turns: int
     res = run_claude(prompt, system=system, model=model, cwd=ws, tools=["Read"], max_turns=max_turns,
                      json_schema=PROPOSER_SCHEMA, settings=_proposer_settings(ws), stream=True)
     _log_role(log_to, res)
+    if res.is_error:
+        raise CallError(f"proposer call failed: {res.text[:200]!r}; re-run to retry it")
     if not isinstance(res.structured, dict) or "action" not in res.structured:
         raise RoleError(f"proposer returned no structured output: {res.text[:200]!r}")
     return res.structured

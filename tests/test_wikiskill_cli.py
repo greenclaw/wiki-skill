@@ -10,6 +10,7 @@ def test_parser_wired():
     p = wcli.build_parser()
     a = p.parse_args(["run", "--ws", "x", "--iters", "3"])
     assert a.cmd == "run" and a.iters == 3 and a.model == "haiku" and a.parallel == 8
+    assert a.gate is None and p.parse_args(["run", "--ws", "x", "--gate", "strict"]).gate == "strict"
     a = p.parse_args(["eval", "--ws", "x", "--skills", "y"])
     assert a.split == "test" and a.skills == "y"
 
@@ -74,6 +75,33 @@ def test_status_reports_tokens_not_usd(tmp_path, capsys):
     assert "calls" in out and "out_tok" in out and "8000" in out and "1.0" in out  # 1 call, 8000 out, 1.0 api min
     assert "usd" not in out.lower() and "3.24" not in out and "0.04" not in out
     assert "total" in out
+
+
+def test_run_passes_the_gate(monkeypatch, tmp_path):
+    ws = tmp_path / "ws"
+    w.init_workspace(ws)
+    (ws / "dataset/meta.json").write_text(json.dumps({"bench": "livemath", "seed": 0}))
+    seen = {}
+    monkeypatch.setattr(wcli, "evolve", lambda ws_, bench, **kw: seen.update(kw) or
+                        {"iteration": 0, "r_best": 0.5, "stopped": False})
+    assert wcli.main(["run", "--ws", str(ws), "--gate", "strict"]) == 0 and seen["gate"] == "strict"
+    assert wcli.main(["run", "--ws", str(ws)]) == 0 and seen["gate"] is None
+
+
+def test_status_counts_only_a_rejected_confirmation(tmp_path, capsys):
+    ws = tmp_path / "ws"
+    w.init_workspace(ws)
+    (ws / "dataset/meta.json").write_text(json.dumps({"bench": "livemath", "seed": 0}))
+    for k in (1, 2):
+        (ws / f"raw/confirm-{k}").mkdir(parents=True)
+        (ws / f"raw/confirm-{k}/t0.json").write_text(json.dumps({"raw": {"usage": {"output_tokens": 7}}}))
+    hist = [{"k": k, "action": "create", "name": "s", "r_val": 0.5, "r_best": 0.5, "outcome": o}
+            for k, o in ((1, "Rejected"), (2, "Accepted"))]
+    (ws / "state.json").write_text(json.dumps({"iteration": 2, "r_best": 0.5, "stopped": False, "history": hist}))
+    assert wcli.run(argparse.Namespace(cmd="status", ws=str(ws))) == 0
+    rows = [x.split("\t") for x in capsys.readouterr().out.splitlines()]
+    assert [row[6] for row in rows[2:4]] == ["1", "0"]  # calls
+    assert rows[-1][6] == "2"
 
 
 def test_eval_resolves_skills_dir(monkeypatch, tmp_path, capsys):
