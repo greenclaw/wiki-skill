@@ -161,10 +161,10 @@ Does the Haiku gain of seed 0 repeat on other splits? Two more runs with split s
   a few tenths from those in its own section.
 
 ### What the acceptance rule did
-"incumbent val" is the validation score to beat. The four gain columns are what \`confirm\` decides on, filled only
+"incumbent val" is the validation score to beat. The four gain columns are what `confirm` decides on, filled only
 for a candidate not below the incumbent: "gain val" comes from the validation rollout already in "val", "gain
 train" from the second measurement on the training tasks, "mean gain" and "se" (standard error) pool both
-(see Acceptance rule). "strict rule" is the paper's \`>\` on the same candidate and incumbent.
+(see Acceptance rule). "strict rule" is the paper's `>` on the same candidate and incumbent.
 
 Seed 1:
 
@@ -192,7 +192,7 @@ Seed 2:
 | 7 | create | 0.625 | 0.675 | — | — | — | — | Rejected | reject |
 | 8 | patch | 0.575 | 0.675 | — | — | — | — | Rejected | reject |
 
-- **One divergence: seed 2, iteration 5.** The proposal left the skill unchanged. \`confirm\` marked it Invalid
+- **One divergence: seed 2, iteration 5.** The proposal left the skill unchanged. `confirm` marked it Invalid
   without measuring it; the strict rule would have rolled it out on validation again, noise would have decided
   its verdict, and what it would have done afterwards is unknown.
 - Everywhere else these runs do not test the new rule against the paper's: every candidate that reached the
@@ -202,14 +202,17 @@ Seed 2:
 
 ### Limits
 - **Machine-wide hooks ran inside the agents of seeds 1 and 2** (command guards and a session log): the
-  harness's \`--setting-sources ""\` does not switch off managed hooks. Such hooks can refuse a command, rewrite it
-  (for example wrap a \`cd\` in a subshell) and add text to the agent's context. Only refusals show in the
+  harness's `--setting-sources ""` does not switch off managed hooks. Such hooks can refuse a command, rewrite it
+  (for example wrap a `cd` in a subshell) and add text to the agent's context. Only refusals show in the
   traces, so they are a lower bound of the hooks' effect. Seed 0's workspace holds no session log and no
   refusal by a guard.
 - A guard refused a command in 4 sessions of seed 1 and 4 of seed 2. One per seed was a test task, both with
   the skill and none without it: 50193 (seed 1, failed) and 3002 (seed 2, passed). One task is 0.4 points.
-- Both arms of a seed ran with the same hooks installed, but the arms run different commands, so the hooks
-  may have affected them differently. By how much was not measured: no run without the hooks exists.
+- The managed hooks were reinstalled at 14:50 on 2026-12-22, and what changed was not checked. Seed 1's
+  no-skill test eval ran before that (12:18–12:45) and its with-skill eval after it (15:07–15:37), so its two arms
+  may have run under different hooks. All of seed 2 ran after it, with the same hooks installed for both arms.
+- In either seed the two arms run different commands, so the hooks may have affected them differently. By how
+  much was not measured: no run without the hooks exists.
 - The shortest no-skill test session takes 20.4k (seed 1) and 20.1k (seed 2) input tokens against 14.7k in
   seed 0. The cause is not established: another Claude Code version or the hooks.
 
