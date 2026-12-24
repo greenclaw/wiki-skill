@@ -1,7 +1,7 @@
 [project]
 name = "wiki-skill"
 version = "0.1.0"
-description = "WikiSkill skill evolution (arXiv:2608.27454) as a deterministic harness over headless claude -p"
+description = "Claude Code agents improve their own skills on scored tasks: a change stays only when a second measurement confirms the gain"
 license = "Apache-2.0 AND CC-BY-SA-4.0 AND CC-BY-4.0"
 license-files = ["LICENSE", "NOTICE", "LICENSES/*"]
 requires-python = ">=3.11"
